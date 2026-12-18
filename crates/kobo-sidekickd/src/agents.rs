@@ -160,7 +160,10 @@ impl Agent {
             .set("type", "command")
             // One string. Codex refuses a list with "invalid type: sequence,
             // expected a string", and Claude Code has never taken one.
-            .set("command", format!("{binary} hook {}", self.id))
+            .set(
+                "command",
+                format!("{} hook {}", command_word(binary, cfg!(windows)), self.id),
+            )
             // Longer than the daemon holds a question, so the agent waits for
             // the person rather than giving up on them.
             .set("timeout", 360)
@@ -264,6 +267,26 @@ fn mentions(value: &Value, needle: &str) -> bool {
         }
     }
     false
+}
+
+/// `binary` as the first word of a hook's command string.
+///
+/// On Windows, Claude Code hands that string to Git Bash, which eats the
+/// backslashes of a native path. Forward slashes work there, in `cmd.exe` and
+/// in `PowerShell`; quotes go on only when the path needs them.
+fn command_word(binary: &str, windows: bool) -> String {
+    if !windows {
+        return binary.to_owned();
+    }
+    let path = binary.replace('\\', "/");
+    if path
+        .chars()
+        .all(|c| c.is_alphanumeric() || matches!(c, ':' | '/' | '.' | '-' | '_'))
+    {
+        path
+    } else {
+        format!("\"{path}\"")
+    }
 }
 
 /// This executable's path, for writing into somebody's configuration.
@@ -394,6 +417,22 @@ fn backup_config(path: &std::path::Path, previous: &str) -> Result<PathBuf, Stri
 #[cfg(test)]
 mod tests {
     use super::{find, Outcome};
+
+    #[test]
+    fn a_windows_path_survives_the_shell_the_agent_runs_hooks_in() {
+        assert_eq!(
+            super::command_word("C:\\tools\\kobo-sidekickd.exe", true),
+            "C:/tools/kobo-sidekickd.exe"
+        );
+        assert_eq!(
+            super::command_word("C:\\Users\\Jo Doe\\kobo-sidekickd.exe", true),
+            "\"C:/Users/Jo Doe/kobo-sidekickd.exe\""
+        );
+        assert_eq!(
+            super::command_word("/opt/kobo-sidekickd", false),
+            "/opt/kobo-sidekickd"
+        );
+    }
 
     #[test]
     fn setup_preview_backup_retry_and_invalid_config_preserve_owner_files() {

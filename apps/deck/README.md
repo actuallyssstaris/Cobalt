@@ -45,7 +45,7 @@ Deck needs your computer. It uses the same helper and pairing as
    play, pause, next, volume, mute and a five-minute timer, plus a pad that
    turns the screen off on macOS (using the Music app and `pmset`) or locks
    the session on Linux (using `playerctl`, `pactl`, `notify-send` and
-   `loginctl`).
+   `loginctl`) or Windows.
 
 3. Pair this computer with the reader. There is nothing to type on the
    reader. The first time, close Cobalt and open it again afterwards so it
@@ -70,8 +70,10 @@ kobo deck set 3 --label Test --detail "cargo test" --run "cd ~/src/project && ca
 kobo deck ls
 ```
 
-`--launch` opens an app with `open -a` on macOS or `gtk-launch` elsewhere.
-`--url` uses `open` or `xdg-open`. `--run` runs a shell command from your home
+`--launch` opens an app with `open -a` on macOS, `start` on Windows or
+`gtk-launch` on Linux.
+`--url` uses `open`, `start` or `xdg-open`. `--run` runs a shell command
+(`cmd.exe` on Windows) from your home
 directory, so start it with `cd` when it belongs to a project. Add
 `--confirm` to ask before a pad runs, or `--no-confirm` to stop asking. New
 pads do not ask.

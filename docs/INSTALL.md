@@ -198,6 +198,17 @@ cargo run -p kobo-cli -- setup --source
 installs both on the first build. `--source` builds the package before
 writing. Everything else works the same as the prebuilt install.
 
+To build only the computer side on Windows, with no ARM compiler, install
+rustup and the Visual Studio C++ build tools, then:
+
+```powershell
+cargo build --release -p kobo-cli -p kobo-sidekickd
+```
+
+Keep `kobo.exe` and `kobo-sidekickd.exe` from `target\release` in the same
+folder. Sidekick and Deck also need `openssl`; the copy in Git for Windows is
+found by itself.
+
 `kobo setup` also turns on the Kobo's SSH server, with this computer's key as
 the only way in, waits for the reader to restart onto Wi-Fi, and saves it. The
 companion commands (`kobo frame push`, `kobo send` and the rest) then reach

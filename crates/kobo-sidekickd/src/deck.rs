@@ -421,13 +421,8 @@ fn bump(inner: &mut Inner) {
 fn run_command(command: &str, home: &Path, limit: Duration, grace: Duration) -> ResultRecord {
     // Deck commands are shell lines; the shell is the platform's stock one,
     // exactly as in kobo-shell.
-    #[cfg(unix)]
-    let (shell, flag) = ("/bin/sh", "-c");
-    #[cfg(windows)]
-    let (shell, flag) = ("cmd.exe", "/C");
-    let mut process = Command::new(shell);
+    let mut process = shell_command(command);
     process
-        .args([flag, command])
         .current_dir(home)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -626,6 +621,24 @@ fn clean_output(bytes: &[u8]) -> String {
         clean.drain(..first);
     }
     clean
+}
+
+/// The platform's stock shell, given `command` as one line.
+#[cfg(unix)]
+fn shell_command(command: &str) -> Command {
+    let mut process = Command::new("/bin/sh");
+    process.args(["-c", command]);
+    process
+}
+
+/// `cmd.exe` parses its own command line and does not understand the
+/// backslash escapes std would add around quotes, so the line goes in as is.
+#[cfg(windows)]
+fn shell_command(command: &str) -> Command {
+    use std::os::windows::process::CommandExt;
+    let mut process = Command::new("cmd.exe");
+    process.raw_arg(format!("/D /S /C \"{command}\""));
+    process
 }
 
 fn finished(status: &'static str, exit: i32, tail: String) -> ResultRecord {

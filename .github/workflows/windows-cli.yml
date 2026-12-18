@@ -91,17 +91,20 @@ jobs:
       - name: Lint the CLI with device-write on Windows
         run: cargo clippy -p kobo-cli --features device-write --all-targets --locked -- -D warnings
 
-      - name: Build the CLI artifact
-        run: cargo build --release -p kobo-cli --locked
+      - name: Build the CLI and Sidekick helper
+        run: cargo build --release -p kobo-cli -p kobo-sidekickd --locked
 
-      - name: Smoke the built CLI
+      - name: Smoke the built programs
         shell: pwsh
         run: |
           .\target\release\kobo.exe --version
-          Get-FileHash .\target\release\kobo.exe -Algorithm SHA256
+          .\target\release\kobo-sidekickd.exe --version
+          Get-FileHash .\target\release\kobo.exe, .\target\release\kobo-sidekickd.exe -Algorithm SHA256
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cobalt-windows-cli
-          path: target/release/kobo.exe
+          path: |
+            target/release/kobo.exe
+            target/release/kobo-sidekickd.exe
           if-no-files-found: error

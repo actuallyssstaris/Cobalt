@@ -190,7 +190,7 @@ fn ensure_authority(directory: &std::path::Path) -> Result<(), String> {
     if directory.join(CA_CERT).exists() && directory.join(CA_KEY).exists() {
         return Ok(());
     }
-    let output = Command::new("openssl")
+    let output = Command::new(kobo_abi::openssl_program())
         .args([
             "req", "-x509", "-newkey", "rsa:2048", "-sha256", "-days", "3650", "-nodes",
         ])
@@ -263,7 +263,7 @@ fn mint_leaf(directory: &std::path::Path, hosts: &[String]) -> Result<(), String
         ),
     )
     .map_err(|error| format!("write the leaf extensions: {error}"))?;
-    let output = Command::new("openssl")
+    let output = Command::new(kobo_abi::openssl_program())
         .args(["req", "-newkey", "rsa:2048", "-nodes"])
         .arg("-keyout")
         .arg(directory.join(LEAF_KEY))
@@ -278,7 +278,7 @@ fn mint_leaf(directory: &std::path::Path, hosts: &[String]) -> Result<(), String
             String::from_utf8_lossy(&output.stderr)
         ));
     }
-    let output = Command::new("openssl")
+    let output = Command::new(kobo_abi::openssl_program())
         .args([
             "x509",
             "-req",

@@ -893,7 +893,7 @@ pub fn init(hosts: &[String]) -> Result<(), String> {
     let ca = directory.join("ca-cert.pem");
     let key = directory.join("ca-key.pem");
     if !ca.exists() || !key.exists() {
-        let output = Command::new("openssl")
+        let output = Command::new(kobo_abi::openssl_program())
             .args([
                 "req", "-x509", "-newkey", "rsa:2048", "-sha256", "-days", "3650", "-nodes",
                 "-keyout",
@@ -974,7 +974,7 @@ fn mint_leaf(directory: &std::path::Path, hosts: &[String]) -> Result<(), String
         ),
     )
     .map_err(|error| format!("write leaf extensions: {error}"))?;
-    let request_output = Command::new("openssl")
+    let request_output = Command::new(kobo_abi::openssl_program())
         .args(["req", "-newkey", "rsa:2048", "-nodes", "-keyout"])
         .arg(&leaf_key)
         .arg("-out")
@@ -988,7 +988,7 @@ fn mint_leaf(directory: &std::path::Path, hosts: &[String]) -> Result<(), String
             String::from_utf8_lossy(&request_output.stderr)
         ));
     }
-    let signed = Command::new("openssl")
+    let signed = Command::new(kobo_abi::openssl_program())
         .args([
             "x509",
             "-req",

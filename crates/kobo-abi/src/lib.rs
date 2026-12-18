@@ -148,6 +148,36 @@ pub fn home_directory() -> Option<PathBuf> {
     }
 }
 
+/// The `openssl` program the host tools mint certificates with.
+///
+/// Unix systems have it on `PATH`. Windows does not ship it, but Git for
+/// Windows does, and nearly everyone running a coding agent there has Git, so
+/// its copy is used when `PATH` has none.
+#[must_use]
+pub fn openssl_program() -> PathBuf {
+    #[cfg(windows)]
+    {
+        let on_path = std::env::var_os("PATH").is_some_and(|path| {
+            std::env::split_paths(&path).any(|dir| dir.join("openssl.exe").is_file())
+        });
+        if !on_path {
+            let roots = ["ProgramFiles", "ProgramW6432", "LOCALAPPDATA"]
+                .into_iter()
+                .filter_map(std::env::var_os)
+                .map(PathBuf::from);
+            for root in roots {
+                for git in [root.join("Git"), root.join("Programs").join("Git")] {
+                    let candidate = git.join("usr").join("bin").join("openssl.exe");
+                    if candidate.is_file() {
+                        return candidate;
+                    }
+                }
+            }
+        }
+    }
+    PathBuf::from("openssl")
+}
+
 #[cfg(test)]
 mod home_tests {
     use std::path::PathBuf;

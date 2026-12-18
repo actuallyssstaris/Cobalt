@@ -322,6 +322,8 @@ cargo fmt --all --check
 cargo run -p kobo-cli -- run --sim --app sudoku
 ```
 
+On Windows, see [Building from source](docs/INSTALL.md#building-from-source).
+
 See [docs/DEVELOPING.md](docs/DEVELOPING.md),
 [docs/DEVICES.md](docs/DEVICES.md) and the [roadmap](ROADMAP.md).
 

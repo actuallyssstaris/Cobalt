@@ -97,7 +97,7 @@ fn init(arguments: &[String]) -> Result<(), String> {
     }
     let project =
         env::current_dir().map_err(|error| format!("find the folder this was run in: {error}"))?;
-    let layout = preset.layout(&project, cfg!(target_os = "macos"));
+    let layout = preset.layout(&project, Host::current());
     write_layout(&path, &layout)?;
     println!(
         "Wrote the {} preset to {}: {} pad(s) across {} page(s).",
@@ -158,11 +158,12 @@ impl Preset {
     /// now change into the folder `init` was run from first. The home pads
     /// used to be Linux tools and two commands that do not exist anywhere;
     /// they are now the ones each kind of computer actually has.
-    fn layout(self, project: &Path, macos: bool) -> Layout {
-        let keys = match self {
-            Self::Build => build_keys(project),
-            Self::Home if macos => mac_home_keys(),
-            Self::Home => linux_home_keys(),
+    fn layout(self, project: &Path, host: Host) -> Layout {
+        let keys = match (self, host) {
+            (Self::Build, _) => build_keys(project, host),
+            (Self::Home, Host::Mac) => mac_home_keys(),
+            (Self::Home, Host::Linux) => linux_home_keys(),
+            (Self::Home, Host::Windows) => windows_home_keys(),
         };
         Layout {
             pages: vec![Page {
@@ -184,11 +185,37 @@ impl Preset {
     }
 }
 
+/// The kind of computer a pad's command is written for, which decides the
+/// shell it runs under and the tools it can count on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Host {
+    Mac,
+    Linux,
+    Windows,
+}
+
+impl Host {
+    fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::Mac
+        } else if cfg!(windows) {
+            Self::Windows
+        } else {
+            Self::Linux
+        }
+    }
+}
+
 /// One pad as a preset writes it: label, detail, command, asks first.
 type PresetKey = (&'static str, &'static str, String, bool);
 
-fn build_keys(project: &Path) -> Vec<PresetKey> {
-    let here = format!("cd {} && ", shell_quote(&project.display().to_string()));
+fn build_keys(project: &Path, host: Host) -> Vec<PresetKey> {
+    let folder = shell_quote(&project.display().to_string(), host);
+    let here = if host == Host::Windows {
+        format!("cd /d {folder} && ")
+    } else {
+        format!("cd {folder} && ")
+    };
     [
         ("Test", "cargo test", "cargo test --workspace", false),
         ("Format", "cargo fmt", "cargo fmt --all", false),
@@ -236,6 +263,35 @@ fn mac_home_keys() -> Vec<PresetKey> {
             false,
         ),
         ("Screen off", "sleep the display", "pmset displaysleepnow".to_owned(), true),
+    ]
+}
+
+/// Media keys go through `SendKeys`, which every Windows player listens to;
+/// Windows has one play/pause toggle rather than the two.
+fn windows_home_keys() -> Vec<PresetKey> {
+    let press = |code: u8| {
+        format!(
+            "powershell -NoProfile -Command \"(New-Object -ComObject WScript.Shell).SendKeys([char]{code})\""
+        )
+    };
+    vec![
+        ("Play", "play or pause", press(179), false),
+        ("Next", "next track", press(176), false),
+        ("Louder", "volume up", press(175), false),
+        ("Quieter", "volume down", press(174), false),
+        ("Mute", "mute or unmute", press(173), false),
+        (
+            "Timer",
+            "five minutes",
+            "powershell -NoProfile -Command \"Start-Sleep 300; (New-Object -ComObject WScript.Shell).Popup('Five minutes are up.', 0, 'Deck')\"".to_owned(),
+            false,
+        ),
+        (
+            "Lock",
+            "lock the screen",
+            "rundll32.exe user32.dll,LockWorkStation".to_owned(),
+            true,
+        ),
     ]
 }
 
@@ -543,14 +599,14 @@ fn parse_set(arguments: &[String]) -> Result<Assignment<'_>, String> {
         (
             url_label(&target),
             url_detail(&target),
-            open_url_command(&target),
+            open_url_command(&target, Host::current()),
         )
     } else {
         let app = launch.expect("launch");
         (
             title_case(&app, MAX_LABEL),
             format!("launch {app}"),
-            launch_command(&app),
+            launch_command(&app, Host::current()),
         )
     };
     let label = label.unwrap_or(default_label);
@@ -725,31 +781,37 @@ fn stable_id(page: &str, label: &str, run: &str) -> String {
     crate::sha256::hex_digest(&bytes)
 }
 
-fn launch_command(app: &str) -> String {
-    let app = shell_quote(app);
-    if cfg!(target_os = "macos") {
-        format!("open -a {app}")
-    } else {
-        format!("gtk-launch {app} || {app}")
+fn launch_command(app: &str, host: Host) -> String {
+    let quoted = shell_quote(app, host);
+    match host {
+        Host::Mac => format!("open -a {quoted}"),
+        Host::Linux => format!("gtk-launch {quoted} || {quoted}"),
+        Host::Windows => format!("start \"\" {quoted}"),
     }
 }
 
-fn open_url_command(url: &str) -> String {
-    let url = shell_quote(url);
-    if cfg!(target_os = "macos") {
-        format!("open {url}")
-    } else {
-        format!("xdg-open {url}")
+fn open_url_command(url: &str, host: Host) -> String {
+    let quoted = shell_quote(url, host);
+    match host {
+        Host::Mac => format!("open {quoted}"),
+        Host::Linux => format!("xdg-open {quoted}"),
+        Host::Windows => format!("start \"\" {quoted}"),
     }
 }
 
-fn shell_quote(value: &str) -> String {
+/// Quotes `value` as one word for the shell the helper runs pads under:
+/// `sh` on Mac and Linux, `cmd.exe` on Windows, which has no escape for a
+/// double quote inside a quoted word.
+fn shell_quote(value: &str, host: Host) -> String {
     if !value.is_empty()
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
     {
         return value.to_owned();
+    }
+    if host == Host::Windows {
+        return format!("\"{}\"", value.replace('"', ""));
     }
     format!("'{}'", value.replace('\'', "'\\''"))
 }
@@ -1129,7 +1191,7 @@ mod tests {
 
     use super::{
         command, config_path, launch_command, load, open_url_command, parse_toml, push_toml_string,
-        sim_root, validate_detail, validate_label, write_store, Layout, Preset, CACHE_KEY,
+        sim_root, validate_detail, validate_label, write_store, Host, Layout, Preset, CACHE_KEY,
         LOCAL_PAIRING, PAIRED_KEY,
     };
     use std::fs;
@@ -1181,12 +1243,15 @@ mod tests {
         assert_eq!(layout.pages[0].name, "Home");
         assert_eq!(layout.pages[0].keys[0].label, "Todo");
         assert_eq!(layout.pages[0].keys[0].detail, "launch todo");
-        assert_eq!(layout.pages[0].keys[0].run, launch_command("todo"));
+        assert_eq!(
+            layout.pages[0].keys[0].run,
+            launch_command("todo", Host::current())
+        );
         assert_eq!(layout.pages[0].keys[1].label, "Example");
         assert_eq!(layout.pages[0].keys[1].detail, "example.com");
         assert_eq!(
             layout.pages[0].keys[1].run,
-            open_url_command("https://example.com")
+            open_url_command("https://example.com", Host::current())
         );
         let json = layout.to_json();
         assert!(json.contains("\"label\":\"Todo\""), "{json}");
@@ -1223,7 +1288,7 @@ mod tests {
 
     #[test]
     fn build_pads_run_in_the_project_folder_rather_than_the_home_folder() {
-        let layout = Preset::Build.layout(Path::new("/work/my app"), false);
+        let layout = Preset::Build.layout(Path::new("/work/my app"), Host::Linux);
         for key in &layout.pages[0].keys {
             assert!(
                 key.run.starts_with("cd '/work/my app' && "),
@@ -1235,9 +1300,36 @@ mod tests {
     }
 
     #[test]
+    fn windows_pads_are_written_for_cmd() {
+        let layout = Preset::Build.layout(Path::new("C:\\work\\my app"), Host::Windows);
+        assert!(layout.pages[0].keys[0]
+            .run
+            .starts_with("cd /d \"C:\\work\\my app\" && "));
+        assert_eq!(
+            open_url_command("https://example.com/?a=1&b=2", Host::Windows),
+            "start \"\" \"https://example.com/?a=1&b=2\""
+        );
+        assert_eq!(
+            launch_command("notepad", Host::Windows),
+            "start \"\" notepad"
+        );
+        for run in Preset::Home.layout(Path::new("C:\\"), Host::Windows).pages[0]
+            .keys
+            .iter()
+            .map(|key| &key.run)
+        {
+            assert!(
+                !run.contains("osascript") && !run.contains("playerctl"),
+                "{run}"
+            );
+        }
+    }
+
+    #[test]
     fn home_pads_are_commands_each_kind_of_computer_actually_has() {
-        let mac = Preset::Home.layout(Path::new("/"), true);
-        let linux = Preset::Home.layout(Path::new("/"), false);
+        let mac = Preset::Home.layout(Path::new("/"), Host::Mac);
+        let linux = Preset::Home.layout(Path::new("/"), Host::Linux);
+        let windows = Preset::Home.layout(Path::new("/"), Host::Windows);
         let runs = |layout: &Layout| {
             layout.pages[0]
                 .keys
@@ -1253,7 +1345,7 @@ mod tests {
                 );
             }
         }
-        for layout in [&mac, &linux] {
+        for layout in [&mac, &linux, &windows] {
             for key in &layout.pages[0].keys {
                 validate_label(&key.label).expect("label fits the pad");
                 validate_detail(&key.detail).expect("detail fits the pad");
