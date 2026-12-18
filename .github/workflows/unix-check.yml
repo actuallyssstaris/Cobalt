@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_PROFILE_DEV_DEBUG: "false"
+  CARGO_PROFILE_TEST_DEBUG: "false"
+  CARGO_INCREMENTAL: "0"
+
 jobs:
   test:
     strategy:
@@ -20,7 +25,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
         with:
           toolchain: 1.85.1
+          targets: armv7-unknown-linux-musleabihf
           components: clippy
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes gcc-arm-linux-gnueabihf
+      - if: runner.os == 'macOS'
+        run: brew install zig
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy --locked -p kobo-abi -p kobo-stream -p kobo-sidekickd -p kobo-cli --all-targets -- -D warnings
       - if: always()
         run: cargo test --locked --no-fail-fast -p kobo-abi -p kobo-stream -p kobo-sidekickd -p kobo-cli
