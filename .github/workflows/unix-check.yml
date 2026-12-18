@@ -1,0 +1,26 @@
+name: Unix check
+
+on:
+  push:
+    branches: [unix-check]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: 1.85.1
+          components: clippy
+      - run: cargo clippy --locked -p kobo-abi -p kobo-stream -p kobo-sidekickd -p kobo-cli --all-targets -- -D warnings
+      - if: always()
+        run: cargo test --locked --no-fail-fast -p kobo-abi -p kobo-stream -p kobo-sidekickd -p kobo-cli
